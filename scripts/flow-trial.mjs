@@ -12,6 +12,10 @@
 //   --go --sadece-sprite : tasarlanan sprite'ları fal.ai ile üret (~$0,20; macenta zemin, tarayıcıda şeffaflaştırılır)
 //   --kaynak ham : ozet (recap) yerine aylik HAM veriden yaz (Cohere'e ham mesajlar gider, kisi adlari K1,K2 etiketine cevrilir; fal.ai'ye yalnizca hikaye ciktisi gider). Varsayilan detay: gercek
 //   --onizleme : fal.ai'ye hicbir sey gondermeden onizleme.html uret (varsa eski kare/klipler, yoksa duz renk)
+//   --klip flux [--klip-sn 7] : klipleri FLUX 3 Max ile (başlangıç+bitiş karesi, 5-20 sn/klip, liste fiyatı ≈$0,17/sn; varsayılan Kling 3 sn)
+//   --sadece-klip : mevcut kare-N.png dosyalarını yeniden kullan (kare üretme), yalnızca klipleri üret
+//   --yeni-video : go öncesi eski kare/klip/müziği eski-video-<tarih>/ klasörüne taşı (silmez)
+//   <yıl>HNY (ör. 2026HNY): yılbaşı özel filmi; hikâyesi scripts/flow-yilbasi.mjs ile yazılır (burada yeniden yazılmaz)
 //   --rewrite : kayitli hikâyeyi atip yeniden yaz (eskisi story.eski-<zaman>.json olarak saklanir)
 // Sonuc: my-data/_flow/<donem>/  (index.html'i tarayicida ac). Onkosul: build-persona + build-recap, .env: FAL_KEY.
 
@@ -24,7 +28,7 @@ const F = await import("../lib/flow.mjs");
 const args = process.argv.slice(2);
 const flag = (n) => args.includes(n);
 const val = (n) => (args.includes(n) ? args[args.indexOf(n) + 1] : null);
-const period = args.find((a) => /^\d{4}H[12]$/.test(a));
+const period = args.find((a) => /^\d{4}H(?:[12]|NY)$/.test(a));
 if (!period) { console.error("Kullanım: node scripts/flow-trial.mjs <dönem, ör. 2026H1> [--go] [--skip-clips] [--photo <dosya>] [--rewrite]"); process.exit(1); }
 
 const photo = val("--photo");
@@ -47,7 +51,10 @@ if (flag("--rewrite")) {
 let story = flag("--rewrite") ? null : F.loadStory(period);
 if (!story) { console.log(`Hikâye yazılıyor (LLM, ${ham ? "ham veri" : "özet"}, detay: ${level})…`); story = await F.writeStory(period, { anchor, level, ham });
   if (story.maskelenen?.length) console.log(`⚠ Çıktıda gerçek ad izi bulundu ve maskelendi: ${story.maskelenen.join(", ")}`); }
-const plan = F.buildPlan(story, { photo: Boolean(photo), skipClips: flag("--skip-clips") || flag("--sadece-muzik"), anchorImg, skipMusic: flag("--no-muzik") });
+const clipModel = val("--klip") === "flux" ? "flux" : "kling";
+const clipSeconds = clipModel === "flux" ? Number(val("--klip-sn") ?? 7) : F.CLIP_SECONDS;
+if (clipModel === "flux" && !(clipSeconds >= 5 && clipSeconds <= 20)) { console.error("--klip-sn 5 ile 20 arasında olmalı"); process.exit(1); }
+const plan = F.buildPlan(story, { photo: Boolean(photo), skipClips: flag("--skip-clips") || flag("--sadece-muzik"), anchorImg, skipMusic: flag("--no-muzik") || flag("--sadece-klip"), clipModel, clipSeconds });
 const file = F.saveStory(period, story, plan);
 
 if (flag("--onizleme")) {
@@ -90,6 +97,12 @@ if (flag("--sadece-muzik")) {
   process.exit(0);
 }
 if (photo) console.log(`⚠ ${photo} yalnızca ilk kare için fal.ai'ye gönderilecek.`);
-console.log(`fal.ai üretimi başlıyor (≈ $${plan.cost.usd})…`);
-await F.generate(period, story, plan, { photoPath: photo, anchorPath: anchorImage });
+if (flag("--yeni-video")) {
+  const { readdirSync, mkdirSync, renameSync } = await import("node:fs");
+  const dir = F.outDir(period), old = join(dir, `eski-video-${new Date().toISOString().slice(0, 10)}-${Date.now()}`);
+  const mv = readdirSync(dir).filter((f) => /^(kare-\d+\.png|klip-\d+-\d+\.mp4|muzik\.\w+|index\.html|manifest\.json)$/.test(f) && !(flag("--sadece-klip") && /^kare-/.test(f)));
+  if (mv.length) { mkdirSync(old); mv.forEach((f) => renameSync(join(dir, f), join(old, f))); console.log(`Eski video ${old} klasörüne taşındı (${mv.length} dosya).`); }
+}
+console.log(`fal.ai üretimi başlıyor (≈ $${plan.cost.usd}${clipModel === "flux" ? `, klipler FLUX 3 Max ${clipSeconds} sn` : ""})…`);
+await F.generate(period, story, plan, { photoPath: photo, anchorPath: anchorImage, reuseFrames: flag("--sadece-klip") });
 console.log(`\nBitti. Aç: ${join(F.outDir(period), "index.html")}`);
