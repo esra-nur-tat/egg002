@@ -1,0 +1,33 @@
+#!/usr/bin/env node
+// Yılbaşı özel filminin hikâyesini birkaç dönemin HAM verisinden yeniden yazar (fal.ai KULLANMAZ).
+//   node scripts/flow-yilbasi.mjs 2026HNY                    # son 6 dönem (kronolojik)
+//   node scripts/flow-yilbasi.mjs 2026HNY 2024H1 2024H2 ...  # dönemleri sen seç (6 tane önerilir)
+// Cohere'e dönem başına aylık ham mesajlar gider (kişi adları baş harf etiketi); sonuç: my-data/_flow/<ad>/story.json
+// (eski hikâye story.eski-<zaman>.json olarak saklanır) + fal-istemleri.txt + onizleme.html. fal.ai'ye hiçbir şey gitmez.
+import { join, dirname } from "node:path";
+import { existsSync, copyFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+try { process.loadEnvFile(join(dirname(fileURLToPath(import.meta.url)), "..", ".env")); } catch { /* .env yok */ }
+const F = await import("../lib/flow.mjs");
+const { periods } = await import("../lib/context.mjs");
+
+const args = process.argv.slice(2);
+const name = args.find((a) => /^\d{4}HNY$/.test(a));
+if (!name) { console.error("Kullanım: node scripts/flow-yilbasi.mjs 2026HNY [dönem ...]"); process.exit(1); }
+let list = args.filter((a) => /^\d{4}H[12]$/.test(a));
+if (!list.length) list = periods().slice(0, 6).reverse();
+list.sort();
+console.log(`Dönemler: ${list.join(", ")} — ham veri Cohere'e gidecek (ad yok, baş harf etiketi). fal.ai'ye HİÇBİR ŞEY gitmeyecek.`);
+
+const old = join(F.outDir(name), "story.json");
+if (existsSync(old)) copyFileSync(old, join(F.outDir(name), `story.eski-${new Date().toISOString().replace(/[:.]/g, "-")}.json`));
+const story = await F.writeYearStory(list, { log: console.log });
+story.period = name;
+if (story.maskelenen?.length) console.log(`⚠ Çıktıda gerçek ad izi bulundu ve maskelendi: ${story.maskelenen.join(", ")}`);
+if (story.uyarilar?.length) console.log(`⚠ Uyarılar: ${story.uyarilar.join(", ")}`);
+const plan = F.buildPlan(story, {});
+const file = F.saveStory(name, story, plan);
+const { file: pv } = F.writePreview(name, story);
+console.log(`\nBaşlık: ${story.bolum_basligi}\nAnlatıcı: ${story.anlatici}\nKapanış: ${story.kapanis}\n`);
+story.kareler.forEach((k, i) => console.log(`${i + 1}. ${k.ay} (${k.puan}/10): ${k.altyazi}`));
+console.log(`\nHikâye: ${join(F.outDir(name), "story.json")}\nfal istemleri: ${file}\nÖnizleme: ${pv}`);
