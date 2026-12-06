@@ -1,4 +1,9 @@
 node_modules/
+# myera_game: ham WhatsApp görsel/videoları girmez; oyun ve üretilmiş varlıklar girer
+myera_game/*
+!myera_game/oyun.html
+!myera_game/build_assets.py
+!myera_game/assets/
 
 # Kisisel veri: ham export'lar, normalize kayitlar, persona kartlari, ozetler — asla commit'lenmez
 my-data/
