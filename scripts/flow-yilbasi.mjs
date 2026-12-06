@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Yılbaşı özel filminin hikâyesini birkaç dönemin HAM verisinden yeniden yazar (fal.ai KULLANMAZ).
-//   node scripts/flow-yilbasi.mjs 2026HNY                    # son 6 dönem (kronolojik)
-//   node scripts/flow-yilbasi.mjs 2026HNY 2024H1 2024H2 ...  # dönemleri sen seç (6 tane önerilir)
+//   node scripts/flow-yilbasi.mjs 2026HNY                    # son 2 dönem = yılın 12 ayı, her ay bir sahne
+//   node scripts/flow-yilbasi.mjs 2026HNY 2024H1 2024H2 ...  # dönemleri sen seç (varsayılan: son 2 dönem; her ay bir sahne)
 //   --serbest : Esra'nın kararı: yerel Türkçe metinlerde aşk, kişi adı ve küfür filtresi yok (ham veriye gerçek adlar gider).
 //               fal.ai'ye giden İngilizce sahne alanlarında yine ad/yazı yok ("a friend"); telefon/adres/e-posta yazılmaz.
 // Cohere'e dönem başına aylık ham mesajlar gider (kişi adları baş harf etiketi); sonuç: my-data/_flow/<ad>/story.json
@@ -17,7 +17,7 @@ const args = process.argv.slice(2);
 const name = args.find((a) => /^\d{4}HNY$/.test(a));
 if (!name) { console.error("Kullanım: node scripts/flow-yilbasi.mjs 2026HNY [dönem ...]"); process.exit(1); }
 let list = args.filter((a) => /^\d{4}H[12]$/.test(a));
-if (!list.length) list = periods().slice(0, 6).reverse();
+if (!list.length) list = periods().slice(0, 2).reverse(); // son 2 dönem = yılın 12 ayı
 list.sort();
 console.log(`Dönemler: ${list.join(", ")} — ham veri Cohere'e gidecek (varsayılan: ad yok, baş harf etiketi; --serbest: gerçek adlar). fal.ai'ye HİÇBİR ŞEY gitmeyecek.`);
 
