@@ -8,6 +8,8 @@
 //   --detay orta|gercek : kisisellik duzeyi (varsayilan orta; gercek = somut hayat detaylari, yer adlari; kisi adi ve alinti yine yok)
 //   --no-muzik : muzik uretme (varsayilan: hikayedeki muzik.istem ile ~50 sn enstrumantal parca, ~$0,01)
 //   --go --sadece-muzik : kare/klip zaten varsa yalnizca muzigi uret ve izleyiciye ekle
+//   --oyun : dönem oyunu için 4 düşman + 1 hedef nesnesi tasarla (Cohere, fal.ai yok); sprite istemlerini fal-istemleri-oyun.txt'ye yazar
+//   --go --sadece-sprite : tasarlanan sprite'ları fal.ai ile üret (~$0,20; macenta zemin, tarayıcıda şeffaflaştırılır)
 //   --kaynak ham : ozet (recap) yerine aylik HAM veriden yaz (Cohere'e ham mesajlar gider, kisi adlari K1,K2 etiketine cevrilir; fal.ai'ye yalnizca hikaye ciktisi gider). Varsayilan detay: gercek
 //   --onizleme : fal.ai'ye hicbir sey gondermeden onizleme.html uret (varsa eski kare/klipler, yoksa duz renk)
 //   --rewrite : kayitli hikâyeyi atip yeniden yaz (eskisi story.eski-<zaman>.json olarak saklanir)
@@ -51,6 +53,26 @@ const file = F.saveStory(period, story, plan);
 if (flag("--onizleme")) {
   const { file: pv, withMedia } = F.writePreview(period, story);
   console.log(`\nÖnizleme hazır (fal.ai kullanılmadı, ${withMedia ? "kareler eski videodan" : "düz renk kareler"}): ${pv}`);
+  process.exit(0);
+}
+if (flag("--oyun") || flag("--sadece-sprite")) {
+  if (flag("--oyun") || !story.oyun) {
+    console.log("Dönem oyunu tasarlanıyor (LLM)…");
+    story.oyun = await F.writeGame(period, story);
+    F.saveStory(period, story, plan);
+  }
+  const sp = F.buildSpritePlan(story, { hasFrame: existsSync(join(F.outDir(period), "kare-1.png")) });
+  const spFile = join(F.outDir(period), "fal-istemleri-oyun.txt");
+  const { writeFileSync } = await import("node:fs");
+  writeFileSync(spFile, ["fal.ai'ye GİDECEK SPRITE METİNLERİ — " + period, "", ...sp.sprites.map((x) => `[${x.file}]\n${x.prompt}\n`), `Tahmini maliyet: ${sp.cost.sprites} görsel ≈ $${sp.cost.usd}`].join("\n"));
+  console.log(`Düşmanlar: ${story.oyun.dusmanlar.map((d) => d.ad).join(", ")} · hedef: ${story.oyun.hedef.ad}`);
+  if (!(flag("--go") && flag("--sadece-sprite"))) {
+    console.log(`\nfal.ai'ye HİÇBİR ŞEY gönderilmedi. Metinler: ${spFile}\nTahmini maliyet: ${sp.cost.sprites} görsel ≈ $${sp.cost.usd}\nUygunsa: node scripts/flow-trial.mjs ${period} --go --sadece-sprite`);
+    process.exit(0);
+  }
+  console.log(`fal.ai sprite üretimi (≈ $${sp.cost.usd})…`);
+  await F.generateSprites(period, story, sp);
+  console.log("\nBitti. Oyunu uygulamada aç (#/<dönem>/oyun).");
   process.exit(0);
 }
 if (!flag("--go")) {
