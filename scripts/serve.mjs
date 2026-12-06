@@ -11,11 +11,14 @@
 //   GET /api/periods                      -> mevcut 6 aylik donemler
 //   GET /api/context?period=2025H2        -> o donem icin kurulan kontekst (debug)
 //   GET /api/recap?period=2025H1          -> donem ozeti sayfasi verisi (lib/recap.mjs)
+//   GET /api/flow-index                   -> akis filmi (my-data/_flow) olan donemler
+//   GET /api/flow?period=2026H1           -> o donemin film verisi (oynatici icin; sahne istemleri/kisisel notlar yok)
 //   POST /api/chat  {period, messages:[{role,content}]}  -> gecmis versiyonla sohbet
 //        (persona: lib/persona.mjs; kartlar `node scripts/build-persona.mjs` ile uretilir)
 // Statik:
 //   /            -> web/ingest.html
 //   /ingest/*    -> ingest modulleri (tarayici ESM import icin)
+//   /flow/<donem>/<kare-N.png|klip-A-B.mp4> -> akis filmi medyasi (Range destekli)
 //   /vendor/fflate.js -> node_modules/fflate/esm/browser.js
 
 import { createServer } from "node:http";
@@ -26,6 +29,7 @@ import { buildContext, periods, systemPrompt } from "../lib/context.mjs";
 import { chat } from "../lib/llm.mjs";
 import { personaPrompt, periodMeta } from "../lib/persona.mjs";
 import { loadRecap } from "../lib/recap.mjs";
+import { loadStory, outDir, playerStory } from "../lib/flow.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 try { process.loadEnvFile(join(ROOT, ".env")); } catch { /* .env yoksa sorun degil */ }
@@ -38,6 +42,7 @@ const MIME = {
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
   ".png": "image/png",
+  ".mp4": "video/mp4",
   ".svg": "image/svg+xml",
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -115,6 +120,43 @@ function apiItems(res, u) {
     }
   }
   return send(res, 200, { total, offset, limit, items });
+}
+
+// --- akis filmi (my-data/_flow/<donem>/) ---
+const PERIOD_RE = /^\d{4}H[12]$/;
+function flowManifest(period) {
+  const f = join(outDir(period), "manifest.json");
+  try { const m = JSON.parse(readFileSync(f, "utf8")); return { frames: m.frames ?? [], clips: (m.clips ?? []).map((c) => ({ to: c.to, file: c.file })) }; }
+  catch { return { frames: [], clips: [] }; }
+}
+function apiFlowIndex(res) {
+  const base = join(DATA, "_flow");
+  const out = existsSync(base) ? readdirSync(base).filter((p) => PERIOD_RE.test(p) && loadStory(p)).sort().map((period) => ({ period, media: flowManifest(period).frames.length > 0 })) : [];
+  return send(res, 200, out);
+}
+function apiFlow(res, u) {
+  const period = u.searchParams.get("period") ?? "";
+  const story = PERIOD_RE.test(period) ? loadStory(period) : null;
+  if (!story) return send(res, 404, { error: "bu dönemin akış hikâyesi yok (node scripts/flow-trial.mjs)" });
+  const manifest = flowManifest(period);
+  return send(res, 200, { period, story: playerStory(story), manifest, media: manifest.frames.length > 0 });
+}
+// yalnizca kare/klip dosyalari; mp4 icin Range (Safari)
+function serveFlowMedia(req, res, path) {
+  const m = path.match(/^\/flow\/(\d{4}H[12])\/(kare-\d+\.png|klip-\d+-\d+\.mp4)$/);
+  if (!m) return send(res, 404, { error: "not found" });
+  const full = join(outDir(m[1]), m[2]);
+  if (!existsSync(full) || !statSync(full).isFile()) return send(res, 404, { error: "not found" });
+  const size = statSync(full).size, type = MIME[extname(full)] ?? "application/octet-stream";
+  const r = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? "");
+  if (r && (r[1] || r[2])) {
+    const start = r[1] ? Number(r[1]) : Math.max(0, size - Number(r[2])), end = r[1] && r[2] ? Math.min(size - 1, Number(r[2])) : size - 1;
+    if (start > end || start >= size) { res.writeHead(416, { "content-range": `bytes */${size}` }); return res.end(); }
+    res.writeHead(206, { "content-type": type, "accept-ranges": "bytes", "content-range": `bytes ${start}-${end}/${size}`, "content-length": end - start + 1 });
+    return res.end(readFileSync(full).subarray(start, end + 1));
+  }
+  res.writeHead(200, { "content-type": type, "accept-ranges": "bytes", "content-length": size });
+  return res.end(readFileSync(full));
 }
 
 // --- statik ---
@@ -199,6 +241,9 @@ createServer(async (req, res) => {
       const r = loadRecap(u.searchParams.get("period") ?? "");
       return r ? send(res, 200, r) : send(res, 404, { error: "bu dönemin özeti henüz üretilmedi" });
     }
+    if (u.pathname === "/api/flow-index") return apiFlowIndex(res);
+    if (u.pathname === "/api/flow") return apiFlow(res, u);
+    if (u.pathname.startsWith("/flow/")) return serveFlowMedia(req, res, u.pathname);
     if (u.pathname === "/api/chat" && req.method === "POST") return await apiChat(req, res);
     return serveStatic(res, u.pathname);
   } catch (err) {

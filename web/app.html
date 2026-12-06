@@ -6,6 +6,7 @@
   <title>Dijital Kişilik Arşivi / My Eras</title>
   <!-- Tasarim: dijital_ki_ilik_ar_ivi_my_eras.html. Stil web/app.in.css'ten derlenir: npm run build:css -->
   <link rel="stylesheet" href="/web/app.css">
+  <script src="/web/flow-player.js"></script>
 </head>
 <body class="bg-surface font-body-md text-body-md text-on-surface min-h-screen flex flex-col">
   <div class="min-h-screen flex flex-col bg-surface">
@@ -61,7 +62,8 @@ const chapter = (era) => `Bölüm ${era.roman}`;
 const coverUrl = (r) => (r?.kapak_gorseli ? `/media/instagram/${r.kapak_gorseli.replace(/^media\//, "").split("/").map(encodeURIComponent).join("/")}` : null);
 
 // ---------- durum ----------
-let eras = [], recaps = {}, route = { period: null, page: "index" };
+let eras = [], recaps = {}, flows = {}, route = { period: null, page: "index" };
+let players = []; // açık akış oynatıcıları (sayfa değişince kapatılır)
 const chats = {}; // period -> { history, shown, opened }
 let muted = localStorage.getItem("dka-muted") === "1";
 
@@ -74,12 +76,18 @@ async function init() {
     const r = await fetch(`/api/recap?period=${e.period}`);
     if (r.ok) recaps[e.period] = await r.json();
   }));
+  // akış filmi (my-data/_flow): olmayabilir, sessizce atla
+  try {
+    const idx = await (await fetch("/api/flow-index")).json();
+    await Promise.all(idx.map(async ({ period }) => { const r = await fetch(`/api/flow?period=${period}`); if (r.ok) flows[period] = await r.json(); }));
+  } catch { /* film yok */ }
   window.addEventListener("hashchange", render);
   render();
 }
 
 function parseRoute() {
   const [, period, page] = location.hash.replace(/^#/, "").split("/");
+  if (period === "yilbasi") return { era: null, page: "yilbasi" };
   const era = eras.find((e) => e.period === period);
   if (!era) return { era: null, page: "index" };
   return { era, page: ["recap", "odak", "sohbet"].includes(page) ? page : "kapak" };
@@ -91,8 +99,10 @@ function render() {
   renderHeader();
   const { era, page } = route;
   const r = era ? recaps[era.period] : null;
-  view.innerHTML = page === "index" ? IndexPage() : page === "kapak" ? CoverPage(era, r) : page === "recap" ? RecapPage(era, r) : page === "odak" ? FocusPage(era, r) : ChatPage(era, r);
+  players.forEach((p) => p.destroy()); players = [];
+  view.innerHTML = page === "yilbasi" ? YearPage() : page === "index" ? IndexPage() : page === "kapak" ? CoverPage(era, r) : page === "recap" ? RecapPage(era, r) : page === "odak" ? FocusPage(era, r) : ChatPage(era, r);
   window.scrollTo(0, 0);
+  mountFilms();
   if (page === "sohbet") bindChat(era, r);
 }
 
@@ -113,6 +123,7 @@ function renderHeader() {
         <nav class="hidden lg:flex items-center gap-space-xs">
           ${era ? link("kapak", "Kapak / Bölüm") + link("recap", "Sayfa 1: Recap") + link("odak", "Sayfa 2: Dönemin Odağı") + link("sohbet", "Geçmişimle Sohbet")
             : `<a href="#/" class="${cls("index")}">Bölümler</a>`}
+          <a href="#/yilbasi" class="${cls("yilbasi")}">✦ Wrapped</a>
         </nav>
       </div>
       <div class="relative hidden md:block">
@@ -170,6 +181,7 @@ function IndexPage() {
         <h1 class="text-[28px] md:text-[32px] font-bold text-on-surface tracking-tight leading-tight">My Eras</h1>
         <p class="text-[17px] text-on-surface-variant leading-relaxed">Her bölüm hayatının altı ayı. Birini aç, defteri oku, sonra o zamanki kendinle konuş.</p>
       </div>
+      ${WrappedBanner()}
       ${eras.length ? `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-space-xl">
         ${eras.map((e) => {
           const r = recaps[e.period], img = coverUrl(r);
@@ -242,6 +254,67 @@ function missing(era) {
     <p class="text-on-surface-variant">Bu bölümün defteri henüz hazırlanmadı (<code>node scripts/build-recap.mjs ${era.period}</code>). Yine de <a class="text-primary font-bold" href="${href(era, "sohbet")}">o dönemin seninle konuşabilirsin →</a></p></div></div>`;
 }
 
+// ---------- AKIŞ FİLMİ (piksel hikâye; web/flow-player.js) ----------
+const flowItem = (period) => { const f = flows[period]; return f ? { story: f.story, manifest: f.manifest, base: `/flow/${period}/` } : null; };
+
+function FilmCard(era) {
+  const f = flows[era.period];
+  if (!f) return "";
+  return `
+    <section class="bg-surface-container-lowest p-space-lg shadow-sm rounded-xl flex flex-col gap-space-md border border-outline-variant/20">
+      <div class="flex items-center justify-between gap-space-md">
+        <div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-primary text-[26px]">movie</span>
+          <h2 class="text-[24px] font-bold text-on-surface tracking-tight">Bölüm Filmi</h2></div>
+        <span class="font-label-sm text-label-sm text-outline uppercase">${f.media ? "piksel film" : "önizleme · film henüz üretilmedi"}</span>
+      </div>
+      <div data-flow="${esc(era.period)}" style="background:#0d0d12;border-radius:12px;padding:12px"></div>
+    </section>`;
+}
+
+// Wrapped tarzı yılbaşı butonu (bölümler sayfasının tepesinde)
+function WrappedBanner() {
+  const year = eras[0]?.period.slice(0, 4);
+  if (!year) return "";
+  return `<a href="#/yilbasi" style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:22px 26px;border-radius:14px;background:linear-gradient(120deg,#8c0f24,#1d3b2a 70%);color:#f6e7b4;box-shadow:0 6px 22px #0003;text-decoration:none">
+      <span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:13px;letter-spacing:.18em;opacity:.85">✦ YILBAŞI ÖZEL ✦</span>
+        <span style="font-size:30px;font-weight:700;letter-spacing:.04em">${esc(year)} Wrapped</span>
+        <span style="font-size:15px;opacity:.9">Yılın filmi: bölümler art arda, kar altında.</span></span>
+      <span style="font-size:42px">▶</span></a>`;
+}
+
+function YearPage() {
+  const year = eras[0]?.period.slice(0, 4);
+  const mine = eras.filter((e) => e.period.startsWith(year) && flows[e.period]).sort((a, b) => a.period.localeCompare(b.period));
+  const body = mine.length
+    ? `<div data-year="1" style="background:#0b1020;border-radius:14px;padding:14px"></div>
+       <p class="text-on-surface-variant" style="font-size:14px">${mine.map((e) => `${esc(chapter(e))}: ${flows[e.period].media ? "film hazır" : "önizleme (film henüz üretilmedi)"}`).join(" · ")}</p>`
+    : `<p class="text-on-surface-variant">Henüz ${esc(year)} filmi yok. Bir bölümün hikâyesini yazmak için <code>node scripts/flow-trial.mjs &lt;dönem&gt; --kaynak ham --onizleme</code> çalıştır.</p>`;
+  return `<div class="w-full max-w-6xl mx-auto px-margin md:px-margin-desktop py-space-xl flex flex-col gap-space-lg">
+    <div class="flex flex-col gap-1"><span style="font-size:13px;letter-spacing:.18em;color:#b3122b" class="font-bold">✦ YILBAŞI ÖZEL ✦</span>
+      <h1 class="text-[28px] md:text-[32px] font-bold text-on-surface tracking-tight">${esc(year)} Wrapped · Yedek Video</h1>
+      <p class="text-[17px] text-on-surface-variant leading-relaxed">Bu yılın bölümleri tek filmde. Tam ekran için filmin sağ üstündeki düğmeye bas.</p></div>
+    ${body}</div>`;
+}
+
+function mountFilms() {
+  if (!window.FlowPlayer) return;
+  view.querySelectorAll("[data-flow]").forEach((el) => {
+    const item = flowItem(el.dataset.flow);
+    if (item) players.push(FlowPlayer.mount(el, [item]));
+  });
+  const y = view.querySelector("[data-year]");
+  if (y) {
+    const year = eras[0].period.slice(0, 4);
+    const mine = eras.filter((e) => e.period.startsWith(year) && flows[e.period]).sort((a, b) => a.period.localeCompare(b.period));
+    const words = mine.map((e) => flows[e.period].story.ekler?.donemin_kelimesi?.metin).filter(Boolean);
+    players.push(FlowPlayer.mount(y, mine.map((e) => flowItem(e.period)), {
+      theme: "noel", snow: true, credits: false,
+      title: { h: year, t: "YEDEK VİDEO" },
+      endCard: [...(words.length ? [[`${year}'IN KELİMELERİ`, words.join(" · ")]] : []), ["MUTLU YILLAR", `${year} yedek videosu`]],
+    }));
+  }
+}
+
 // ---------- 2: RECAP ----------
 function RecapPage(era, r) {
   if (!r) return missing(era);
@@ -305,6 +378,8 @@ function RecapPage(era, r) {
             <span>Dönemin Odağı</span><span class="material-symbols-outlined text-[18px]">arrow_forward</span></a>
         </div>
       </div>
+
+      ${FilmCard(era)}
 
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-space-xl items-start">
         <div class="lg:col-span-8 flex flex-col gap-space-xl">${zafer}${ters}${basrol}</div>
