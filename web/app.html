@@ -7,6 +7,7 @@
   <!-- Tasarim: dijital_ki_ilik_ar_ivi_my_eras.html. Stil web/app.in.css'ten derlenir: npm run build:css -->
   <link rel="stylesheet" href="/web/app.css">
   <script src="/web/flow-player.js"></script>
+  <script src="/web/game.js"></script>
 </head>
 <body class="bg-surface font-body-md text-body-md text-on-surface min-h-screen flex flex-col">
   <div class="min-h-screen flex flex-col bg-surface">
@@ -90,7 +91,7 @@ function parseRoute() {
   if (period === "yilbasi") return { era: null, page: "yilbasi" };
   const era = eras.find((e) => e.period === period);
   if (!era) return { era: null, page: "index" };
-  return { era, page: ["recap", "odak", "sohbet"].includes(page) ? page : "kapak" };
+  return { era, page: ["recap", "odak", "sohbet", "oyun"].includes(page) ? page : "kapak" };
 }
 const href = (era, page = "") => `#/${era.period}${page ? "/" + page : ""}`;
 
@@ -100,7 +101,7 @@ function render() {
   const { era, page } = route;
   const r = era ? recaps[era.period] : null;
   players.forEach((p) => p.destroy()); players = [];
-  view.innerHTML = page === "yilbasi" ? YearPage() : page === "index" ? IndexPage() : page === "kapak" ? CoverPage(era, r) : page === "recap" ? RecapPage(era, r) : page === "odak" ? FocusPage(era, r) : ChatPage(era, r);
+  view.innerHTML = page === "oyun" ? GamePage(era) : page === "yilbasi" ? YearPage() : page === "index" ? IndexPage() : page === "kapak" ? CoverPage(era, r) : page === "recap" ? RecapPage(era, r) : page === "odak" ? FocusPage(era, r) : ChatPage(era, r);
   window.scrollTo(0, 0);
   mountFilms();
   if (page === "sohbet") bindChat(era, r);
@@ -121,7 +122,7 @@ function renderHeader() {
           <span class="font-headline-sm text-headline-sm text-on-secondary-fixed tracking-tight font-bold">dka.exe</span>
         </a>
         <nav class="hidden lg:flex items-center gap-space-xs">
-          ${era ? link("kapak", "Kapak / Bölüm") + link("recap", "Sayfa 1: Recap") + link("odak", "Sayfa 2: Dönemin Odağı") + link("sohbet", "Geçmişimle Sohbet")
+          ${era ? link("kapak", "Kapak / Bölüm") + link("recap", "Sayfa 1: Recap") + link("odak", "Sayfa 2: Dönemin Odağı") + link("sohbet", "Geçmişimle Sohbet") + (flows[era.period] ? link("oyun", "🎮 Oyna") : "")
             : `<a href="#/" class="${cls("index")}">Bölümler</a>`}
           <a href="#/yilbasi" class="${cls("yilbasi")}">✦ Wrapped</a>
         </nav>
@@ -265,7 +266,10 @@ function FilmCard(era) {
       <div class="flex items-center justify-between gap-space-md">
         <div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-primary text-[26px]">movie</span>
           <h2 class="text-[24px] font-bold text-on-surface tracking-tight">Bölüm Filmi</h2></div>
-        <span class="font-label-sm text-label-sm text-outline uppercase">${f.media ? "piksel film" : "önizleme · film henüz üretilmedi"}</span>
+        <div class="flex items-center gap-space-md">
+          <span class="font-label-sm text-label-sm text-outline uppercase">${f.media ? "piksel film" : "önizleme · film henüz üretilmedi"}</span>
+          <a href="${href(era, "oyun")}" class="px-space-lg py-space-sm bg-primary text-on-primary hover:brightness-105 font-body-md text-[15px] font-medium rounded-xl whitespace-nowrap">🎮 Dönemini oyna</a>
+        </div>
       </div>
       <div data-flow="${esc(era.period)}" style="background:#0d0d12;border-radius:12px;padding:12px"></div>
     </section>`;
@@ -296,7 +300,24 @@ function YearPage() {
     ${body}</div>`;
 }
 
+// Büyük hâl: dönemini oyna (web/game.js; 2026H1'de elle ayarlı sahneler, diğerlerinde kareler + yerleşik düşmanlar)
+function GamePage(era) {
+  const f = flows[era.period];
+  return `<div class="w-full max-w-6xl mx-auto px-margin md:px-margin-desktop py-space-xl flex flex-col gap-space-lg">
+    <div class="flex items-center justify-between gap-space-md flex-wrap">
+      <div class="flex flex-col gap-1"><span class="text-primary font-headline-sm tracking-wider uppercase text-label-md">${esc(chapter(era))} · Büyük hâl</span>
+        <h1 class="text-[28px] md:text-[32px] font-bold text-on-surface tracking-tight">${esc(f?.story.baslik ?? era.label)}</h1></div>
+      <a href="${href(era, "recap")}" class="px-space-lg py-space-sm bg-surface-container hover:bg-surface-container-highest text-on-surface font-body-md text-[15px] font-medium rounded-xl">← Recap'e dön</a>
+    </div>
+    ${f ? `<div data-game="${esc(era.period)}" style="background:#0d0d12;border-radius:12px;padding:12px"></div>`
+        : `<p class="text-on-surface-variant">Bu bölümün hikâyesi henüz yok (<code>node scripts/flow-trial.mjs ${esc(era.period)} --kaynak ham --onizleme</code>).</p>`}
+  </div>`;
+}
+
 function mountFilms() {
+  view.querySelectorAll("[data-game]").forEach((el) => {
+    if (window.MyEraGame && flows[el.dataset.game]) players.push(MyEraGame.mount(el, MyEraGame.configFor(el.dataset.game, flows[el.dataset.game])));
+  });
   if (!window.FlowPlayer) return;
   view.querySelectorAll("[data-flow]").forEach((el) => {
     const item = flowItem(el.dataset.flow);
