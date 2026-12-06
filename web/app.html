@@ -68,7 +68,21 @@ let players = []; // açık akış oynatıcıları (sayfa değişince kapatılı
 const chats = {}; // period -> { history, shown, opened }
 let muted = localStorage.getItem("dka-muted") === "1";
 
+// simge fontu (node_modules'tan) yüklenemezse "auto_stories" gibi ham metinler görünür: kullanıcıyı uyar, simgeleri gizle
+async function checkFonts() {
+  try {
+    await document.fonts.load("20px 'Material Symbols Outlined'", "star");
+    if (document.fonts.check("20px 'Material Symbols Outlined'", "star")) return;
+  } catch { /* kontrol edilemedi */ }
+  document.head.insertAdjacentHTML("beforeend", "<style>.material-symbols-outlined{display:none!important}</style>");
+  const b = document.createElement("div");
+  b.style.cssText = "position:fixed;left:0;right:0;bottom:44px;z-index:60;background:#8c0f24;color:#fff;padding:10px 16px;font:14px monospace;text-align:center";
+  b.textContent = "Simge fontu yüklenemedi. Bu klasörde `npm install` çalıştırıp sunucuyu yeniden başlat.";
+  document.body.appendChild(b);
+}
+
 async function init() {
+  checkFonts();
   const list = (await (await fetch("/api/periods")).json()).filter((p) => p.ready);
   const asc = [...list].sort((a, b) => a.period.localeCompare(b.period));
   asc.forEach((e, i) => { e.n = i + 1; e.roman = ROMAN(i + 1); });
