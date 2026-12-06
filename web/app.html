@@ -300,7 +300,7 @@ function mountFilms() {
   if (!window.FlowPlayer) return;
   view.querySelectorAll("[data-flow]").forEach((el) => {
     const item = flowItem(el.dataset.flow);
-    if (item) players.push(FlowPlayer.mount(el, [item]));
+    if (item) players.push(FlowPlayer.mount(el, [item], { muted }));
   });
   const y = view.querySelector("[data-year]");
   if (y) {
@@ -308,7 +308,7 @@ function mountFilms() {
     const mine = eras.filter((e) => e.period.startsWith(year) && flows[e.period]).sort((a, b) => a.period.localeCompare(b.period));
     const words = mine.map((e) => flows[e.period].story.ekler?.donemin_kelimesi?.metin).filter(Boolean);
     players.push(FlowPlayer.mount(y, mine.map((e) => flowItem(e.period)), {
-      theme: "noel", snow: true, credits: false,
+      theme: "noel", snow: true, credits: false, muted,
       title: { h: year, t: "YEDEK VİDEO" },
       endCard: [...(words.length ? [[`${year}'IN KELİMELERİ`, words.join(" · ")]] : []), ["MUTLU YILLAR", `${year} yedek videosu`]],
     }));
