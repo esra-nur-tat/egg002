@@ -48,7 +48,7 @@ Desteklenen export'lar: X (`tweets.js`), Instagram (`your_instagram_activity/`, 
 
 - CLI: `node scripts/query.mjs --stats` / `--platform instagram --q "kahve" --limit 10` / `--from 2025-01-01 --to 2025-12-31`
 - HTTP: `npm run serve` → `http://127.0.0.1:8787/api/stats`, `/api/items?platform=&type=&q=&from=&to=&period=&limit=&offset=`
-- Sohbet: `POST /api/chat {period, messages}` — seçilen dönemdeki kullanıcıyla konuşma. Sağlayıcı `lib/llm.mjs` (`.env`: `EGG2_LLM`, `EGG2_API_KEY`, `EGG2_MODEL`; harici sağlayıcıda veri cihazdan çıkar).
+- Sohbet: `POST /api/chat {period, messages}` — seçilen dönemdeki kullanıcıyla konuşma. Sağlayıcı `lib/llm.mjs` (`.env`: `EGG2_LLM`, `EGG2_API_KEY`, `EGG2_MODEL`). Varsayılan harici sağlayıcı **Cohere** (`EGG2_LLM=cohere`, model `command-a-plus-05-2026`, Chat API v2); harici sağlayıcıda veri cihazdan çıkar. Tamamen yerel çalışmak için `EGG2_LLM=ollama`. Bkz. ADR-0002.
 
 ## Persona (dönemdeki kişi)
 
