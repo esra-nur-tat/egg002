@@ -6,6 +6,8 @@
 //   node scripts/flow-trial.mjs 2026H1 --go --photo ~/foto.jpg   # ilk kare icin referans foto (acik onayinla, yalnizca bu kare)
 //   --anchor 2026H1 : kahraman, yoldas ve dunya kurali bu bolumden alinir; ilk kare onun karesini referans alir (donemler arasi tutarlilik)
 //   --detay orta|gercek : kisisellik duzeyi (varsayilan orta; gercek = somut hayat detaylari, yer adlari; kisi adi ve alinti yine yok)
+//   --kaynak ham : ozet (recap) yerine aylik HAM veriden yaz (Cohere'e ham mesajlar gider, kisi adlari K1,K2 etiketine cevrilir; fal.ai'ye yalnizca hikaye ciktisi gider). Varsayilan detay: gercek
+//   --onizleme : fal.ai'ye hicbir sey gondermeden onizleme.html uret (varsa eski kare/klipler, yoksa duz renk)
 //   --rewrite : kayitli hikâyeyi atip yeniden yaz (eskisi story.eski-<zaman>.json olarak saklanir)
 // Sonuc: my-data/_flow/<donem>/  (index.html'i tarayicida ac). Onkosul: build-persona + build-recap, .env: FAL_KEY.
 
@@ -30,17 +32,25 @@ if (anchorP && anchorP !== period && !anchor) { console.error(`Çıpa bölüm yo
 const anchorImage = anchor ? join(F.outDir(anchorP), "kare-1.png") : null;
 const anchorImg = Boolean(anchorImage && existsSync(anchorImage));
 
-const level = val("--detay") ?? "orta";
+const ham = val("--kaynak") === "ham";
+if (val("--kaynak") && !ham && val("--kaynak") !== "ozet") { console.error("--kaynak ozet ya da ham olmalı"); process.exit(1); }
+const level = val("--detay") ?? (ham ? "gercek" : "orta");
 if (!["orta", "gercek"].includes(level)) { console.error("--detay orta ya da gercek olmalı"); process.exit(1); }
 if (flag("--rewrite")) {
   const old = join(F.outDir(period), "story.json");
   if (existsSync(old)) copyFileSync(old, join(F.outDir(period), `story.eski-${new Date().toISOString().replace(/[:.]/g, "-")}.json`));
 }
 let story = flag("--rewrite") ? null : F.loadStory(period);
-if (!story) { console.log(`Hikâye yazılıyor (LLM, detay: ${level})…`); story = await F.writeStory(period, { anchor, level }); }
+if (!story) { console.log(`Hikâye yazılıyor (LLM, ${ham ? "ham veri" : "özet"}, detay: ${level})…`); story = await F.writeStory(period, { anchor, level, ham });
+  if (story.maskelenen?.length) console.log(`⚠ Çıktıda gerçek ad izi bulundu ve maskelendi: ${story.maskelenen.join(", ")}`); }
 const plan = F.buildPlan(story, { photo: Boolean(photo), skipClips: flag("--skip-clips"), anchorImg });
 const file = F.saveStory(period, story, plan);
 
+if (flag("--onizleme")) {
+  const { file: pv, withMedia } = F.writePreview(period, story);
+  console.log(`\nÖnizleme hazır (fal.ai kullanılmadı, ${withMedia ? "kareler eski videodan" : "düz renk kareler"}): ${pv}`);
+  process.exit(0);
+}
 if (!flag("--go")) {
   console.log(`\nHikâye ve fal.ai istemleri hazır. fal.ai'ye henüz HİÇBİR ŞEY gönderilmedi.`);
   console.log(`Gidecek tam metinleri oku: ${file}`);
