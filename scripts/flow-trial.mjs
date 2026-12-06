@@ -5,11 +5,12 @@
 //   node scripts/flow-trial.mjs 2026H1 --go --skip-clips  #    yalnızca kareler (~$0,24)
 //   node scripts/flow-trial.mjs 2026H1 --go --photo ~/foto.jpg   # ilk kare icin referans foto (acik onayinla, yalnizca bu kare)
 //   --anchor 2026H1 : kahraman, yoldas ve dunya kurali bu bolumden alinir; ilk kare onun karesini referans alir (donemler arasi tutarlilik)
-//   --rewrite : kayitli hikâyeyi atip yeniden yaz
+//   --detay orta|gercek : kisisellik duzeyi (varsayilan orta; gercek = somut hayat detaylari, yer adlari; kisi adi ve alinti yine yok)
+//   --rewrite : kayitli hikâyeyi atip yeniden yaz (eskisi story.eski-<zaman>.json olarak saklanir)
 // Sonuc: my-data/_flow/<donem>/  (index.html'i tarayicida ac). Onkosul: build-persona + build-recap, .env: FAL_KEY.
 
 import { join, dirname } from "node:path";
-import { existsSync } from "node:fs";
+import { existsSync, copyFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 try { process.loadEnvFile(join(dirname(fileURLToPath(import.meta.url)), "..", ".env")); } catch { /* .env yok */ }
 
@@ -29,8 +30,14 @@ if (anchorP && anchorP !== period && !anchor) { console.error(`Çıpa bölüm yo
 const anchorImage = anchor ? join(F.outDir(anchorP), "kare-1.png") : null;
 const anchorImg = Boolean(anchorImage && existsSync(anchorImage));
 
+const level = val("--detay") ?? "orta";
+if (!["orta", "gercek"].includes(level)) { console.error("--detay orta ya da gercek olmalı"); process.exit(1); }
+if (flag("--rewrite")) {
+  const old = join(F.outDir(period), "story.json");
+  if (existsSync(old)) copyFileSync(old, join(F.outDir(period), `story.eski-${new Date().toISOString().replace(/[:.]/g, "-")}.json`));
+}
 let story = flag("--rewrite") ? null : F.loadStory(period);
-if (!story) { console.log("Hikâye yazılıyor (LLM)…"); story = await F.writeStory(period, { anchor }); }
+if (!story) { console.log(`Hikâye yazılıyor (LLM, detay: ${level})…`); story = await F.writeStory(period, { anchor, level }); }
 const plan = F.buildPlan(story, { photo: Boolean(photo), skipClips: flag("--skip-clips"), anchorImg });
 const file = F.saveStory(period, story, plan);
 

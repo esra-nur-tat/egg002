@@ -62,7 +62,7 @@ Desteklenen export'lar: X (`tweets.js`), Instagram (`your_instagram_activity/`, 
 
 ## Akış denemesi (fal.ai)
 
-- `node scripts/flow-trial.mjs <dönem>` → dönem özetinden hayali hikâye bölümü + fal.ai istemleri (`my-data/_flow/<dönem>/fal-istemleri.txt`), fal.ai'ye **hiçbir şey göndermez**. Onaydan sonra `--go` (`--skip-clips`, `--photo <dosya>`, `--rewrite`, `--anchor <dönem>`: kahraman/yoldaş/dünya kuralı o bölümden alınır, ilk kare onun karesini referans alır). Hikâyeyi `my-data/_flow/<dönem>/story.json` içinde elle düzenleyip komutu `--go`'suz yeniden çalıştırınca istemler yenilenir. `.env`: `FAL_KEY`. Bkz. ADR-0003. fal.ai'ye isim, yer, marka, şarkı/sanatçı adı ve mesaj alıntısı gitmez.
+- `node scripts/flow-trial.mjs <dönem>` → dönem özetinden hayali hikâye bölümü + fal.ai istemleri (`my-data/_flow/<dönem>/fal-istemleri.txt`), fal.ai'ye **hiçbir şey göndermez**. Onaydan sonra `--go` (`--skip-clips`, `--photo <dosya>`, `--rewrite` (eski story.json'u `story.eski-<zaman>.json` olarak yedekler), `--detay orta|gercek` (gercek: özetteki gerçek nesne/uğraş/mekân hikâyede görünür; kişi adı, mesaj alıntısı, şarkı/sanatçı adı yine gitmez), `--anchor <dönem>`: kahraman/yoldaş/dünya kuralı o bölümden alınır, ilk kare onun karesini referans alır). Hikâyeyi `my-data/_flow/<dönem>/story.json` içinde elle düzenleyip komutu `--go`'suz yeniden çalıştırınca istemler yenilenir. `.env`: `FAL_KEY`. Bkz. ADR-0003. Hikâye JSON'u ayrıca `imza_esya`, `muzik.istem` (enstrümantal, sanatçısız) ve karelerde yalnızca yerelde kalan `kisisel_detay` içerir. fal.ai'ye kişi adı, şarkı/sanatçı adı ve mesaj alıntısı hiçbir seviyede gitmez; yer/marka yalnızca `gercek` seviyesinde sahnede görünebilir.
 
 ## Önemli kararlar
 
