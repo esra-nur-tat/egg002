@@ -60,6 +60,10 @@ Desteklenen export'lar: X (`tweets.js`), Instagram (`your_instagram_activity/`, 
 - Özet ayrıca tasarım alanlarını taşır: `kapak_cumlesi`, `odak_basligi`, `mod` (baskın duygu + aylık 1-10 puan), `hedefler`, `sorular`; yerelde hesaplananlar: `stats`, `muzik_sayilari`, `kapak_gorseli` (o dönemin kendi Instagram fotoğrafı; elle değiştirirsen `kapak_gorseli_elle: true` ekle). `anlar.ters_kose.alinti` kullanıcının kendi mesajında birebir geçmezse atılır (altın kural).
 - Arayüz (`web/app.html`, tasarım: "Dijital Kişilik Arşivi / My Eras"): `#/` bölümler → `#/<dönem>` kapak → `/recap` → `/odak` → `/sohbet` (koyu retro sohbet; ilk mesajı geçmiş sen atar). Vanilla JS + Tailwind; stil değişince `npm run build:css` (`tailwind.config.cjs`, `web/app.in.css` → `web/app.css`). Fontlar ve ikonlar `node_modules`'tan yerel servis edilir (`/vendor/fonts/*`); dış CDN yok.
 
+## Akış denemesi (fal.ai)
+
+- `node scripts/flow-trial.mjs <dönem>` → dönem özetinden hayali hikâye bölümü + fal.ai istemleri (`my-data/_flow/<dönem>/fal-istemleri.txt`), fal.ai'ye **hiçbir şey göndermez**. Onaydan sonra `--go` (`--skip-clips`, `--photo <dosya>`, `--rewrite` (eski story.json'u `story.eski-<zaman>.json` olarak yedekler), `--detay orta|gercek` (gercek: özetteki gerçek nesne/uğraş/mekân hikâyede görünür; kişi adı, mesaj alıntısı, şarkı/sanatçı adı yine gitmez), `--anchor <dönem>`: kahraman/yoldaş/dünya kuralı o bölümden alınır, ilk kare onun karesini referans alır). Hikâyeyi `my-data/_flow/<dönem>/story.json` içinde elle düzenleyip komutu `--go`'suz yeniden çalıştırınca istemler yenilenir. `.env`: `FAL_KEY`. Bkz. ADR-0003. Hikâye JSON'u ayrıca `imza_esya`, `muzik.istem` (enstrümantal, sanatçısız) ve karelerde yalnızca yerelde kalan `kisisel_detay` içerir. fal.ai'ye kişi adı, şarkı/sanatçı adı ve mesaj alıntısı hiçbir seviyede gitmez; yer/marka yalnızca `gercek` seviyesinde sahnede görünebilir.
+
 ## Önemli kararlar
 
 `docs/decisions/` altında ADR'ler. Veri formatını veya mimariyi değiştiren bir şey yaparsan kısa bir ADR ekle.
