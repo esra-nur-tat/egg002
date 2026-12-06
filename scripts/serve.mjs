@@ -254,6 +254,7 @@ createServer(async (req, res) => {
     return send(res, 500, { error: err.message });
   }
 }).listen(PORT, "127.0.0.1", () => {
+  if (!existsSync(join(ROOT, "node_modules", "material-symbols"))) console.warn("⚠ node_modules yok: simgeler ve fontlar yüklenmez, site bozuk görünür. Bu klasörde `npm install` çalıştır.");
   console.log(`yerel API: http://127.0.0.1:${PORT}`);
   console.log(`ingest UI: http://127.0.0.1:${PORT}/`);
   console.log(`ornekler:  /api/stats | /api/items?platform=instagram&type=post&limit=5`);

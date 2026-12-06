@@ -9,7 +9,7 @@
   const W = 320, H = 180;
   let styled = false;
   const CSS = `
-.fp{width:100%;max-width:1100px;margin:0 auto;color:#f4e9d8;font-family:"Space Mono",monospace;display:flex;flex-direction:column;align-items:center}
+.fp{width:100%;max-width:min(1100px,max(480px,calc((100vh - 460px) * 16 / 9)));margin:0 auto;color:#f4e9d8;font-family:"Space Mono",monospace;display:flex;flex-direction:column;align-items:center}
 .fp-stage{width:100%;aspect-ratio:16/9;background:#000;position:relative;overflow:hidden;border-radius:8px}
 .fp-noel .fp-stage{box-shadow:0 0 0 4px #b3122b,0 0 0 8px #d9b44a,0 8px 30px #0008}
 .fp-c,.fp-snow{position:absolute;inset:0;width:100%;height:100%;display:block}
