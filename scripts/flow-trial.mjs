@@ -1,0 +1,40 @@
+#!/usr/bin/env node
+// Akış denemesi: bir dönemi hayali bir hikâye bölümüne çevirir (Orta gerçeklik seviyesi).
+//   node scripts/flow-trial.mjs 2026H1                    # 1) hikâye + fal.ai istemlerini yaz, onizle (fal.ai'ye hiçbir şey gitmez)
+//   node scripts/flow-trial.mjs 2026H1 --go               # 2) onayladiysan: kareleri ve klipleri uret
+//   node scripts/flow-trial.mjs 2026H1 --go --skip-clips  #    yalnızca kareler (~$0,24)
+//   node scripts/flow-trial.mjs 2026H1 --go --photo ~/foto.jpg   # ilk kare icin referans foto (acik onayinla, yalnizca bu kare)
+//   --rewrite : kayitli hikâyeyi atip yeniden yaz
+// Sonuc: my-data/_flow/<donem>/  (index.html'i tarayicida ac). Onkosul: build-persona + build-recap, .env: FAL_KEY.
+
+import { join, dirname } from "node:path";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+try { process.loadEnvFile(join(dirname(fileURLToPath(import.meta.url)), "..", ".env")); } catch { /* .env yok */ }
+
+const F = await import("../lib/flow.mjs");
+const args = process.argv.slice(2);
+const flag = (n) => args.includes(n);
+const val = (n) => (args.includes(n) ? args[args.indexOf(n) + 1] : null);
+const period = args.find((a) => /^\d{4}H[12]$/.test(a));
+if (!period) { console.error("Kullanım: node scripts/flow-trial.mjs <dönem, ör. 2026H1> [--go] [--skip-clips] [--photo <dosya>] [--rewrite]"); process.exit(1); }
+
+const photo = val("--photo");
+if (photo && !existsSync(photo)) { console.error(`Fotoğraf bulunamadı: ${photo}`); process.exit(1); }
+
+let story = flag("--rewrite") ? null : F.loadStory(period);
+if (!story) { console.log("Hikâye yazılıyor (LLM)…"); story = await F.writeStory(period); }
+const plan = F.buildPlan(story, { photo: Boolean(photo), skipClips: flag("--skip-clips") });
+const file = F.saveStory(period, story, plan);
+
+if (!flag("--go")) {
+  console.log(`\nHikâye ve fal.ai istemleri hazır. fal.ai'ye henüz HİÇBİR ŞEY gönderilmedi.`);
+  console.log(`Gidecek tam metinleri oku: ${file}`);
+  console.log(`Tahmini maliyet: ${plan.cost.images} görsel + ${plan.cost.clips} klip ≈ $${plan.cost.usd}`);
+  console.log(`Uygunsa: node scripts/flow-trial.mjs ${period} --go${photo ? ` --photo ${photo}` : ""}`);
+  process.exit(0);
+}
+if (photo) console.log(`⚠ ${photo} yalnızca ilk kare için fal.ai'ye gönderilecek.`);
+console.log(`fal.ai üretimi başlıyor (≈ $${plan.cost.usd})…`);
+await F.generate(period, story, plan, { photoPath: photo });
+console.log(`\nBitti. Aç: ${join(F.outDir(period), "index.html")}`);
