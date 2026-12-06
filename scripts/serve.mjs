@@ -167,6 +167,7 @@ function serveFlowMedia(req, res, path) {
 const STATIC_ROOTS = [
   [/^\/ingest\//, join(ROOT, "ingest")],
   [/^\/web\//, join(ROOT, "web")],
+  [/^\/myera_game\/assets\//, join(ROOT, "myera_game", "assets")], // oyun varlıkları (2026H1 elle ayarlı sahneler)
 ];
 
 function serveStatic(res, path) {
