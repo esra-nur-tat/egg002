@@ -6,6 +6,8 @@
 //   node scripts/flow-trial.mjs 2026H1 --go --photo ~/foto.jpg   # ilk kare icin referans foto (acik onayinla, yalnizca bu kare)
 //   --anchor 2026H1 : kahraman, yoldas ve dunya kurali bu bolumden alinir; ilk kare onun karesini referans alir (donemler arasi tutarlilik)
 //   --detay orta|gercek : kisisellik duzeyi (varsayilan orta; gercek = somut hayat detaylari, yer adlari; kisi adi ve alinti yine yok)
+//   --no-muzik : muzik uretme (varsayilan: hikayedeki muzik.istem ile ~50 sn enstrumantal parca, ~$0,01)
+//   --go --sadece-muzik : kare/klip zaten varsa yalnizca muzigi uret ve izleyiciye ekle
 //   --kaynak ham : ozet (recap) yerine aylik HAM veriden yaz (Cohere'e ham mesajlar gider, kisi adlari K1,K2 etiketine cevrilir; fal.ai'ye yalnizca hikaye ciktisi gider). Varsayilan detay: gercek
 //   --onizleme : fal.ai'ye hicbir sey gondermeden onizleme.html uret (varsa eski kare/klipler, yoksa duz renk)
 //   --rewrite : kayitli hikâyeyi atip yeniden yaz (eskisi story.eski-<zaman>.json olarak saklanir)
@@ -43,7 +45,7 @@ if (flag("--rewrite")) {
 let story = flag("--rewrite") ? null : F.loadStory(period);
 if (!story) { console.log(`Hikâye yazılıyor (LLM, ${ham ? "ham veri" : "özet"}, detay: ${level})…`); story = await F.writeStory(period, { anchor, level, ham });
   if (story.maskelenen?.length) console.log(`⚠ Çıktıda gerçek ad izi bulundu ve maskelendi: ${story.maskelenen.join(", ")}`); }
-const plan = F.buildPlan(story, { photo: Boolean(photo), skipClips: flag("--skip-clips"), anchorImg });
+const plan = F.buildPlan(story, { photo: Boolean(photo), skipClips: flag("--skip-clips") || flag("--sadece-muzik"), anchorImg, skipMusic: flag("--no-muzik") });
 const file = F.saveStory(period, story, plan);
 
 if (flag("--onizleme")) {
@@ -54,8 +56,15 @@ if (flag("--onizleme")) {
 if (!flag("--go")) {
   console.log(`\nHikâye ve fal.ai istemleri hazır. fal.ai'ye henüz HİÇBİR ŞEY gönderilmedi.`);
   console.log(`Gidecek tam metinleri oku: ${file}`);
-  console.log(`Tahmini maliyet: ${plan.cost.images} görsel + ${plan.cost.clips} klip ≈ $${plan.cost.usd}`);
+  console.log(`Tahmini maliyet: ${plan.cost.images} görsel + ${plan.cost.clips} klip${plan.cost.music ? " + müzik" : ""} ≈ $${plan.cost.usd}`);
   console.log(`Uygunsa: node scripts/flow-trial.mjs ${period} --go${anchorP ? ` --anchor ${anchorP}` : ""}${photo ? ` --photo ${photo}` : ""}`);
+  process.exit(0);
+}
+if (flag("--sadece-muzik")) {
+  if (!plan.music) { console.error("Hikâyede muzik.istem yok (--rewrite ile hikâyeyi yeniden yaz)."); process.exit(1); }
+  console.log(`fal.ai müzik üretimi (≈ $${(plan.music.seconds * F.PRICE.musicPerSec).toFixed(3)})…`);
+  await F.generateMusic(period, story, plan);
+  console.log(`\nBitti. Aç: ${join(F.outDir(period), "index.html")}`);
   process.exit(0);
 }
 if (photo) console.log(`⚠ ${photo} yalnızca ilk kare için fal.ai'ye gönderilecek.`);

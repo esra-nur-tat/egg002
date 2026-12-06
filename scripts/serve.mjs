@@ -18,7 +18,7 @@
 // Statik:
 //   /            -> web/ingest.html
 //   /ingest/*    -> ingest modulleri (tarayici ESM import icin)
-//   /flow/<donem>/<kare-N.png|klip-A-B.mp4> -> akis filmi medyasi (Range destekli)
+//   /flow/<donem>/<kare-N.png|klip-A-B.mp4|muzik.mp3> -> akis filmi medyasi (Range destekli)
 //   /vendor/fflate.js -> node_modules/fflate/esm/browser.js
 
 import { createServer } from "node:http";
@@ -43,6 +43,9 @@ const MIME = {
   ".jpeg": "image/jpeg",
   ".png": "image/png",
   ".mp4": "video/mp4",
+  ".mp3": "audio/mpeg",
+  ".wav": "audio/wav",
+  ".ogg": "audio/ogg",
   ".svg": "image/svg+xml",
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -126,8 +129,8 @@ function apiItems(res, u) {
 const PERIOD_RE = /^\d{4}H[12]$/;
 function flowManifest(period) {
   const f = join(outDir(period), "manifest.json");
-  try { const m = JSON.parse(readFileSync(f, "utf8")); return { frames: m.frames ?? [], clips: (m.clips ?? []).map((c) => ({ to: c.to, file: c.file })) }; }
-  catch { return { frames: [], clips: [] }; }
+  try { const m = JSON.parse(readFileSync(f, "utf8")); return { frames: m.frames ?? [], clips: (m.clips ?? []).map((c) => ({ to: c.to, file: c.file })), music: /^muzik\.(mp3|wav|ogg)$/.test(m.music ?? "") ? m.music : null }; }
+  catch { return { frames: [], clips: [], music: null }; }
 }
 function apiFlowIndex(res) {
   const base = join(DATA, "_flow");
@@ -143,7 +146,7 @@ function apiFlow(res, u) {
 }
 // yalnizca kare/klip dosyalari; mp4 icin Range (Safari)
 function serveFlowMedia(req, res, path) {
-  const m = path.match(/^\/flow\/(\d{4}H[12])\/(kare-\d+\.png|klip-\d+-\d+\.mp4)$/);
+  const m = path.match(/^\/flow\/(\d{4}H[12])\/(kare-\d+\.png|klip-\d+-\d+\.mp4|muzik\.(?:mp3|wav|ogg))$/);
   if (!m) return send(res, 404, { error: "not found" });
   const full = join(outDir(m[1]), m[2]);
   if (!existsSync(full) || !statSync(full).isFile()) return send(res, 404, { error: "not found" });
