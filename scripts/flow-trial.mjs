@@ -4,6 +4,7 @@
 //   node scripts/flow-trial.mjs 2026H1 --go               # 2) onayladiysan: kareleri ve klipleri uret
 //   node scripts/flow-trial.mjs 2026H1 --go --skip-clips  #    yalnızca kareler (~$0,24)
 //   node scripts/flow-trial.mjs 2026H1 --go --photo ~/foto.jpg   # ilk kare icin referans foto (acik onayinla, yalnizca bu kare)
+//   --anchor 2026H1 : kahraman, yoldas ve dunya kurali bu bolumden alinir; ilk kare onun karesini referans alir (donemler arasi tutarlilik)
 //   --rewrite : kayitli hikâyeyi atip yeniden yaz
 // Sonuc: my-data/_flow/<donem>/  (index.html'i tarayicida ac). Onkosul: build-persona + build-recap, .env: FAL_KEY.
 
@@ -22,19 +23,25 @@ if (!period) { console.error("Kullanım: node scripts/flow-trial.mjs <dönem, ö
 const photo = val("--photo");
 if (photo && !existsSync(photo)) { console.error(`Fotoğraf bulunamadı: ${photo}`); process.exit(1); }
 
+const anchorP = val("--anchor");
+const anchor = anchorP && anchorP !== period ? F.loadStory(anchorP) : null;
+if (anchorP && anchorP !== period && !anchor) { console.error(`Çıpa bölüm yok: ${anchorP} (önce onu üret)`); process.exit(1); }
+const anchorImage = anchor ? join(F.outDir(anchorP), "kare-1.png") : null;
+const anchorImg = Boolean(anchorImage && existsSync(anchorImage));
+
 let story = flag("--rewrite") ? null : F.loadStory(period);
-if (!story) { console.log("Hikâye yazılıyor (LLM)…"); story = await F.writeStory(period); }
-const plan = F.buildPlan(story, { photo: Boolean(photo), skipClips: flag("--skip-clips") });
+if (!story) { console.log("Hikâye yazılıyor (LLM)…"); story = await F.writeStory(period, { anchor }); }
+const plan = F.buildPlan(story, { photo: Boolean(photo), skipClips: flag("--skip-clips"), anchorImg });
 const file = F.saveStory(period, story, plan);
 
 if (!flag("--go")) {
   console.log(`\nHikâye ve fal.ai istemleri hazır. fal.ai'ye henüz HİÇBİR ŞEY gönderilmedi.`);
   console.log(`Gidecek tam metinleri oku: ${file}`);
   console.log(`Tahmini maliyet: ${plan.cost.images} görsel + ${plan.cost.clips} klip ≈ $${plan.cost.usd}`);
-  console.log(`Uygunsa: node scripts/flow-trial.mjs ${period} --go${photo ? ` --photo ${photo}` : ""}`);
+  console.log(`Uygunsa: node scripts/flow-trial.mjs ${period} --go${anchorP ? ` --anchor ${anchorP}` : ""}${photo ? ` --photo ${photo}` : ""}`);
   process.exit(0);
 }
 if (photo) console.log(`⚠ ${photo} yalnızca ilk kare için fal.ai'ye gönderilecek.`);
 console.log(`fal.ai üretimi başlıyor (≈ $${plan.cost.usd})…`);
-await F.generate(period, story, plan, { photoPath: photo });
+await F.generate(period, story, plan, { photoPath: photo, anchorPath: anchorImage });
 console.log(`\nBitti. Aç: ${join(F.outDir(period), "index.html")}`);

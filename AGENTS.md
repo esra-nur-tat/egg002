@@ -62,7 +62,7 @@ Desteklenen export'lar: X (`tweets.js`), Instagram (`your_instagram_activity/`, 
 
 ## Akış denemesi (fal.ai)
 
-- `node scripts/flow-trial.mjs <dönem>` → dönem özetinden hayali hikâye bölümü + fal.ai istemleri (`my-data/_flow/<dönem>/fal-istemleri.txt`), fal.ai'ye **hiçbir şey göndermez**. Onaydan sonra `--go` (`--skip-clips`, `--photo <dosya>`, `--rewrite`). `.env`: `FAL_KEY`. Bkz. ADR-0003. fal.ai'ye isim, yer, marka, şarkı/sanatçı adı ve mesaj alıntısı gitmez.
+- `node scripts/flow-trial.mjs <dönem>` → dönem özetinden hayali hikâye bölümü + fal.ai istemleri (`my-data/_flow/<dönem>/fal-istemleri.txt`), fal.ai'ye **hiçbir şey göndermez**. Onaydan sonra `--go` (`--skip-clips`, `--photo <dosya>`, `--rewrite`, `--anchor <dönem>`: kahraman/yoldaş/dünya kuralı o bölümden alınır, ilk kare onun karesini referans alır). Hikâyeyi `my-data/_flow/<dönem>/story.json` içinde elle düzenleyip komutu `--go`'suz yeniden çalıştırınca istemler yenilenir. `.env`: `FAL_KEY`. Bkz. ADR-0003. fal.ai'ye isim, yer, marka, şarkı/sanatçı adı ve mesaj alıntısı gitmez.
 
 ## Önemli kararlar
 
