@@ -303,9 +303,10 @@ function WrappedBanner() {
 function YearPage() {
   const year = eras[0]?.period.slice(0, 4);
   const mine = eras.filter((e) => e.period.startsWith(year) && flows[e.period]).sort((a, b) => a.period.localeCompare(b.period));
-  const body = mine.length
+  const ny = flows[`${year}HNY`];
+  const body = mine.length || ny
     ? `<div data-year="1" style="background:#0b1020;border-radius:14px;padding:14px"></div>
-       <p class="text-on-surface-variant" style="font-size:14px">${mine.map((e) => `${esc(chapter(e))}: ${flows[e.period].media ? "film hazır" : "önizleme (film henüz üretilmedi)"}`).join(" · ")}</p>`
+       <p class="text-on-surface-variant" style="font-size:14px">${[...mine.map((e) => `${esc(chapter(e))}: ${flows[e.period].media ? "film hazır" : "önizleme (film henüz üretilmedi)"}`), ...(ny ? [`Yılbaşı finali: ${esc(ny.story.baslik ?? "")}`] : [])].join(" · ")}</p>`
     : `<p class="text-on-surface-variant">Henüz ${esc(year)} filmi yok. Bir bölümün hikâyesini yazmak için <code>node scripts/flow-trial.mjs &lt;dönem&gt; --kaynak ham --onizleme</code> çalıştır.</p>`;
   return `<div class="w-full max-w-6xl mx-auto px-margin md:px-margin-desktop py-space-xl flex flex-col gap-space-lg">
     <div class="flex flex-col gap-1"><span style="font-size:13px;letter-spacing:.18em;color:#b3122b" class="font-bold">✦ YILBAŞI ÖZEL ✦</span>
@@ -342,7 +343,9 @@ function mountFilms() {
     const year = eras[0].period.slice(0, 4);
     const mine = eras.filter((e) => e.period.startsWith(year) && flows[e.period]).sort((a, b) => a.period.localeCompare(b.period));
     const words = mine.map((e) => flows[e.period].story.ekler?.donemin_kelimesi?.metin).filter(Boolean);
-    players.push(FlowPlayer.mount(y, mine.map((e) => flowItem(e.period)), {
+    const items = mine.map((e) => flowItem(e.period));
+    if (flows[`${year}HNY`]) items.push(flowItem(`${year}HNY`)); // yılbaşı özel filmi finalde
+    players.push(FlowPlayer.mount(y, items, {
       theme: "noel", snow: true, credits: false, muted,
       title: { h: year, t: "YEDEK VİDEO" },
       endCard: [...(words.length ? [[`${year}'IN KELİMELERİ`, words.join(" · ")]] : []), ["MUTLU YILLAR", `${year} yedek videosu`]],
