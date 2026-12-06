@@ -99,7 +99,7 @@ function render() {
 // ---------- header ----------
 function renderHeader() {
   const { era, page } = route;
-  const cls = (p) => `px-space-md py-space-xs font-label-md text-label-md rounded-lg transition-colors ${page === p
+  const cls = (p) => `px-space-md py-space-xs font-label-md text-label-md rounded-lg transition-colors whitespace-nowrap ${page === p
     ? "bg-primary-container text-on-primary-container font-bold shadow-sm" : "text-on-surface-variant hover:text-on-surface"}`;
   const link = (p, label) => era ? `<a href="${href(era, p === "kapak" ? "" : p)}" class="${cls(p)}">${label}</a>` : "";
   const r = era ? recaps[era.period] : null;
@@ -118,7 +118,7 @@ function renderHeader() {
       <div class="relative hidden md:block">
         <button id="eraPill" type="button" class="flex items-center gap-space-xs bg-surface-container px-space-md py-space-xs rounded-lg border border-outline-variant/30 cursor-pointer hover:bg-surface-container-high transition-colors">
           <span class="material-symbols-outlined text-primary text-[14px]">star</span>
-          <span class="font-label-md text-label-md text-on-surface">${era ? esc(`${chapter(era)}: ${r?.baslik ?? era.label}`) : "Bir bölüm seç"}</span>
+          <span class="font-label-md text-label-md text-on-surface whitespace-nowrap truncate max-w-[10rem] 2xl:max-w-[20rem]">${era ? esc(`${chapter(era)}: ${r?.baslik ?? era.label}`) : "Bir bölüm seç"}</span>
           <span class="material-symbols-outlined text-primary text-[14px]">star</span>
           <span class="material-symbols-outlined text-on-surface-variant text-[16px]">expand_more</span>
         </button>
@@ -130,7 +130,7 @@ function renderHeader() {
         </div>
       </div>
       <div class="flex items-center gap-space-md">
-        <div class="flex items-center gap-space-xs bg-tertiary-fixed px-space-sm py-space-xs rounded-lg shadow-sm">
+        <div class="hidden 2xl:flex items-center gap-space-xs bg-tertiary-fixed px-space-sm py-space-xs rounded-lg shadow-sm">
           <span class="w-2 h-2 rounded-full bg-tertiary animate-pulse"></span>
           <span class="font-label-sm text-label-sm text-on-tertiary-fixed font-bold">SENKRONİZE</span>
         </div>
