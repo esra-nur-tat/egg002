@@ -34,11 +34,25 @@
       const frame = man.frames && man.frames[i] ? base + man.frames[i] : null;
       const sc = { bg: (p && p.bg) || frame, ay: k.ay, puan: k.puan, ground: p ? p.ground : 662, scale: p ? p.scale : 1, final: i === K.length - 1, text: k.altyazi || (p && p.text) || k.ay };
       if (p && p.enemy) sc.enemy = p.enemy;
-      else if (!p && i > 0 && i < K.length - 1) sc.enemy = { img: null, name: k.ay + " Engeli", x: 900, bottom: 652, hp: 2 };
+      else if (!p && i > 0 && i < K.length - 1) {
+        // fal sprite'ı varsa (manifest.oyun) dönemin kendi düşmanı, yoksa yerleşik "glitch"
+        const d = man.oyun && man.oyun.dusmanlar && man.oyun.dusmanlar[i - 1];
+        sc.enemy = { img: d && d.file ? base + d.file : null, key: Boolean(d && d.file), name: (d && d.ad) || k.ay + " Engeli", x: 820 + ((i * 37) % 140), bottom: 652, hp: k.puan <= 4 ? 3 : 2 };
+      }
+      if (!p && i === K.length - 1 && man.oyun && man.oyun.hedef && man.oyun.hedef.file) sc.goal = { img: base + man.oyun.hedef.file, name: man.oyun.hedef.ad };
       return sc;
     });
     const clips = K.slice(1).map((_, i) => (preset ? preset.clips[i] : ((man.clips || []).find((c) => c.to === i + 1) ? base + (man.clips || []).find((c) => c.to === i + 1).file : null)));
-    return { title: (preset && preset.title) || st.baslik, sub: `${year} · dönemini oyna`, year, hero: BASE + "hero.png", scenes, clips, endLines: [st.kapanis || "Dönem tamamlandı."] };
+    // Dönemin kendi oyunu: tür, renk tonu ve hedef hikâyeden (ücretsiz; fal sprite'ları ayrıca eklenebilir)
+    const seed = [...period].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+    const GENRES = ["ates", "yagmur", "kovalayan"];
+    const genre = preset ? "ates" : GENRES[seed % GENRES.length];
+    const avg = K.reduce((a, k) => a + k.puan, 0) / K.length;
+    const goal = st.gorev || "";
+    const sonuc = String(st.gorevSonuc || "").toLowerCase();
+    const sonucSatir = sonuc.startsWith("tamam") ? "Görev tamamlandı: kapı açıldı." : sonuc.startsWith("yarım") || sonuc.startsWith("yarim") ? "Köprü yarım kaldı, ama buraya kadar geldin." : "Yol sürüyor.";
+    if (scenes[0] && !preset) scenes[0].text = goal ? `Hedef: ${goal}` : scenes[0].text;
+    return { title: (preset && preset.title) || st.baslik, sub: `${year} · ${{ ates: "ateşten kaç", yagmur: "yağmurdan kaç", kovalayan: "kovalayandan kaç" }[genre]}`, year, genre, avg, hue: preset ? 0 : seed % 360, hero: BASE + "hero.png", scenes, clips, endLines: [st.kapanis || "Dönem tamamlandı.", sonucSatir] };
   }
 
   // yerleşik "glitch" düşman (kendi görseli olmayan sahneler için)
@@ -50,6 +64,7 @@
     x.fillStyle = "#9ff3ff"; x.fillRect(45, 60, 20, 20); x.fillRect(85, 60, 20, 20);
     x.fillStyle = "#ff6b6b"; x.fillRect(55, 110, 40, 8);
     x.fillStyle = "#000"; x.fillRect(52, 66, 8, 8); x.fillRect(92, 66, 8, 8);
+    c.glitch = true;
     return c;
   }
   function placeholder(w, h, col) { const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d"); x.fillStyle = col; x.fillRect(0, 0, w, h); return c; }
@@ -66,14 +81,37 @@
     const cv = root.querySelector("canvas"), cx = cv.getContext("2d");
     cx.imageSmoothingEnabled = false;
     const IMG = {};
-    const load = (n, url, fb) => new Promise((r) => {
+    // macenta zeminli sprite (fal) → şeffaf, kırpılmış, hedef yüksekliğe indirilmiş tuval
+    function keyOut(img, targetH) {
+      const c = document.createElement("canvas"); c.width = img.width; c.height = img.height;
+      const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(img, 0, 0);
+      const d = x.getImageData(0, 0, c.width, c.height), px = d.data;
+      let x0 = c.width, y0 = c.height, x1 = 0, y1 = 0;
+      for (let i = 0, n = 0; i < px.length; i += 4, n++) {
+        const r = px[i], g = px[i + 1], b = px[i + 2];
+        const mag = Math.min(r, b) - g; // macentaya yakınlık
+        if (mag > 110 && r > 150 && b > 150) px[i + 3] = 0;
+        else if (mag > 60 && r > 120 && b > 120) { px[i + 3] = 90; px[i] = Math.min(r, g + 20); px[i + 2] = Math.min(b, g + 20); }
+        if (px[i + 3] > 40) { const X = n % c.width, Y = (n / c.width) | 0; if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; }
+      }
+      x.putImageData(d, 0, 0);
+      if (x1 <= x0 || y1 <= y0) return null;
+      const w = x1 - x0 + 1, h = y1 - y0 + 1, sc = targetH / h;
+      const o = document.createElement("canvas"); o.width = Math.max(1, Math.round(w * sc)); o.height = targetH;
+      const ox = o.getContext("2d"); ox.imageSmoothingEnabled = false; ox.drawImage(c, x0, y0, w, h, 0, 0, o.width, o.height);
+      return o;
+    }
+    const load = (n, url, fb, key) => new Promise((r) => {
       if (!url) { IMG[n] = fb(); r(); return; }
-      const i = new Image(); i.onload = () => { IMG[n] = i; r(); }; i.onerror = () => { IMG[n] = fb(); r(); }; i.src = url;
+      const i = new Image();
+      i.onload = () => { IMG[n] = (key && keyOut(i, key)) || (key ? fb() : i); r(); };
+      i.onerror = () => { IMG[n] = fb(); r(); }; i.src = url;
     });
     const ready = Promise.all([
       load("hero", cfg.hero, () => placeholder(90, 160, "#9ff3ff")),
       ...SCENES.map((s, i) => load("bg-" + i, s.bg, () => placeholder(W, H, "hsl(220,35%," + (15 + s.puan * 4) + "%)"))),
-      ...SCENES.map((s, i) => (s.enemy ? load("enemy-" + i, s.enemy.img, glitchEnemy) : null)),
+      ...SCENES.map((s, i) => (s.enemy ? load("enemy-" + i, s.enemy.img, glitchEnemy, s.enemy.key ? 240 : 0) : null)),
+      ...SCENES.map((s, i) => (s.goal ? load("goal-" + i, s.goal.img, () => placeholder(80, 100, "#ffd166"), 150) : null)),
     ]);
 
     const keys = {};
@@ -156,18 +194,33 @@
       hero.inv = Math.max(0, hero.inv - dt);
       const sc = s.scale;
 
+      // düşük ruh hali = daha sık ateş (zorluk dönemin puanından gelir)
+      const pace = cfg.avg <= 4 ? 0.7 : cfg.avg >= 7 ? 1.25 : 1;
+      const genre = cfg.genre || "ates";
       if (enemy && enemy.hp > 0 && enemy.x - hero.x < 900) {
         enemy.cd -= dt;
         if (enemy.cd < 0.45) enemy.warn = 1;
         if (enemy.cd <= 0) {
           const b = enemyBox();
-          shots.push({ x: b.x + 10, y: s.ground - 48 * sc, vx: -(430 + Math.random() * 120), r: 15 * sc });
-          enemy.cd = 1.3 + Math.random() * 0.9; enemy.warn = 0;
+          if (genre === "yagmur") shots.push({ x: Math.max(80, hero.x + 60 + Math.random() * 360), y: -30, vx: 0, vy: 380 + Math.random() * 120, r: 16 * sc, rain: true });
+          else if (genre === "ates") shots.push({ x: b.x + 10, y: s.ground - 48 * sc, vx: -(430 + Math.random() * 120), r: 15 * sc });
+          enemy.cd = (genre === "yagmur" ? 0.55 + Math.random() * 0.5 : 1.3 + Math.random() * 0.9) * pace; enemy.warn = 0;
         }
       }
-      for (const o of shots) o.x += o.vx * dt;
+      // kovalayan: düşman kahramana yürür, temasta hasar verir
+      if (genre === "kovalayan" && enemy && enemy.hp > 0 && enemy.x - hero.x < 700) {
+        const gap = enemy.x - hero.x - enemyBox().w / 2;
+        if (gap > 30) enemy.x -= (70 + (10 - cfg.avg) * 8) * dt;
+        else if (hero.inv <= 0 && hero.y < 70 * sc) {
+          hero.hp--; hero.inv = 1.1; hero.x -= 130; hero.vy = 450; shake = 14; burst(hero.x, s.ground - 80 * sc, 22, "#ff6b6b");
+          if (hero.hp <= 0) { state = "dead"; return; }
+          msg = `Yakalandın! Can: ${hero.hp}/${MAXHP} — kılıçla geri it.`;
+        }
+      }
+      for (const o of shots) { o.x += o.vx * dt; if (o.rain) { o.y += o.vy * dt; if (o.y > s.ground) o.dead = true; } }
       for (const o of shots) {
-        if (!o.dead && hero.inv <= 0 && Math.abs(o.x - hero.x) < 42 * sc && hero.y < 62 * sc) {
+        const hit = o.rain ? Math.abs(o.x - hero.x) < 42 * sc && Math.abs(o.y - (s.ground - hero.y - 55 * sc)) < 60 * sc : Math.abs(o.x - hero.x) < 42 * sc && hero.y < 62 * sc;
+        if (!o.dead && hero.inv <= 0 && hit) {
           o.dead = true; hero.hp--; hero.inv = 1.1; hero.x -= 110; hero.vy = 450; shake = 14;
           burst(hero.x, s.ground - 80 * sc, 22, "#ff6b6b");
           if (hero.hp <= 0) { state = "dead"; return; }
@@ -200,8 +253,8 @@
           }
         }
       }
-      if (hero.x > W - 60) {
-        if (s.final) { state = "end"; return; }
+      if (hero.x > (s.final && s.goal ? W - 200 : W - 60)) {
+        if (s.final) { if (s.goal) burst(W - 170, s.ground - 90, 60, "#ffe9a8"); state = "end"; return; }
         playClip(si);
       }
     }
@@ -235,7 +288,9 @@
       if (a <= 0) return;
       cx.save(); cx.globalAlpha = a;
       if (enemy.hp <= 0) { const k = 1 + enemy.die; cx.translate(b.x + b.w / 2, b.y + b.h); cx.scale(k, 1 / k); cx.translate(-(b.x + b.w / 2), -(b.y + b.h)); }
+      if (cfg.hue && im.glitch && cx.filter !== undefined) cx.filter = `hue-rotate(${cfg.hue}deg)`;
       cx.drawImage(im, b.x, b.y, b.w, b.h);
+      cx.filter = "none";
       if (enemy.hp > 0 && enemy.warn) { cx.globalCompositeOperation = "lighter"; cx.globalAlpha = 0.35 + 0.35 * Math.sin(performance.now() / 40); cx.drawImage(im, b.x, b.y, b.w, b.h); cx.globalCompositeOperation = "source-over"; cx.globalAlpha = a; }
       if (enemy.flash > 0) { cx.globalCompositeOperation = "lighter"; cx.globalAlpha = enemy.flash * a; cx.drawImage(im, b.x, b.y, b.w, b.h); }
       cx.restore();
@@ -266,6 +321,18 @@
       for (let i = 0; i < 10; i++) { cx.fillStyle = i < s.puan ? "#ff8c69" : "#444"; cx.fillRect(140 + i * 20, 68, 14, 14); }
       for (let i = 0; i < SCENES.length; i++) { cx.fillStyle = i <= si ? "#9ff3ff" : "#444"; cx.fillRect(W - 40 - (SCENES.length - i) * 30, 34, 22, 22); }
     }
+    // ruh hali atmosferi: düşük puan = soğuk sis, yüksek puan = sıcak ışık
+    function atmosphere(s) {
+      const t = performance.now() / 1000;
+      if (s.puan <= 4) {
+        cx.fillStyle = "rgba(110,130,170,0.16)"; cx.fillRect(0, 0, W, H);
+        for (let i = 0; i < 5; i++) { cx.fillStyle = "rgba(200,215,235,0.07)"; const x = ((t * 18 + i * 330) % (W + 400)) - 200; cx.beginPath(); cx.ellipse(x, s.ground - 40 - i * 22, 260, 38, 0, 0, 7); cx.fill(); }
+      } else if (s.puan >= 7) {
+        const g = cx.createRadialGradient(W * 0.8, H * 0.15, 40, W * 0.8, H * 0.15, 900);
+        g.addColorStop(0, "rgba(255,210,130,0.28)"); g.addColorStop(1, "rgba(255,210,130,0)");
+        cx.fillStyle = g; cx.fillRect(0, 0, W, H);
+      }
+    }
     function draw() {
       cx.save();
       if (shake) cx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
@@ -282,6 +349,8 @@
       }
       const s = SCENES[si];
       cx.drawImage(IMG["bg-" + si], 0, 0, W, H);
+      atmosphere(s);
+      if (s.goal && IMG["goal-" + si]) { const gi = IMG["goal-" + si], bob = Math.sin(performance.now() / 350) * 8; cx.drawImage(gi, W - 170 - gi.width / 2, s.ground - gi.height - 20 + bob); cx.font = "bold 18px monospace"; cx.textAlign = "center"; cx.fillStyle = "#ffe9a8"; cx.fillText(s.goal.name || "Hedef", W - 170, s.ground - gi.height - 36 + bob); }
       drawEnemy(); drawHero();
       for (const o of shots) {
         cx.fillStyle = "#ff8c6955"; cx.fillRect(o.x - o.r * 1.6, o.y - o.r * 1.6, o.r * 3.2, o.r * 3.2);
