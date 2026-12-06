@@ -103,6 +103,7 @@ async function init() {
 function parseRoute() {
   const [, period, page] = location.hash.replace(/^#/, "").split("/");
   if (period === "yilbasi") return { era: null, page: "yilbasi" };
+  if (period === "uretim") return { era: null, page: "uretim" };
   const era = eras.find((e) => e.period === period);
   if (!era) return { era: null, page: "index" };
   return { era, page: ["recap", "odak", "sohbet", "oyun"].includes(page) ? page : "kapak" };
@@ -115,10 +116,11 @@ function render() {
   const { era, page } = route;
   const r = era ? recaps[era.period] : null;
   players.forEach((p) => p.destroy()); players = [];
-  view.innerHTML = page === "oyun" ? GamePage(era) : page === "yilbasi" ? YearPage() : page === "index" ? IndexPage() : page === "kapak" ? CoverPage(era, r) : page === "recap" ? RecapPage(era, r) : page === "odak" ? FocusPage(era, r) : ChatPage(era, r);
+  view.innerHTML = page === "oyun" ? GamePage(era) : page === "yilbasi" ? YearPage() : page === "uretim" ? ProgressPage() : page === "index" ? IndexPage() : page === "kapak" ? CoverPage(era, r) : page === "recap" ? RecapPage(era, r) : page === "odak" ? FocusPage(era, r) : ChatPage(era, r);
   window.scrollTo(0, 0);
   mountFilms();
   if (page === "sohbet") bindChat(era, r);
+  if (page === "uretim") startProgress();
 }
 
 // ---------- header ----------
@@ -139,6 +141,7 @@ function renderHeader() {
           ${era ? link("kapak", "Kapak / Bölüm") + link("recap", "Sayfa 1: Recap") + link("odak", "Sayfa 2: Dönemin Odağı") + link("sohbet", "Geçmişimle Sohbet") + (flows[era.period] ? link("oyun", "🎮 Oyna") : "")
             : `<a href="#/" class="${cls("index")}">Bölümler</a>`}
           <a href="#/yilbasi" class="${cls("yilbasi")}">✦ Wrapped</a>
+          <a href="#/uretim" class="${cls("uretim")}">Üretim</a>
         </nav>
       </div>
       <div class="relative hidden md:block">
@@ -352,6 +355,39 @@ function mountFilms() {
       endCard: [...(words.length ? [[`${year}'IN KELİMELERİ`, words.join(" · ")]] : []), ["MUTLU YILLAR", ny ? `${year} Wrapped` : `${year} yedek videosu`]],
     }));
   }
+}
+
+// ---------- üretim durumu (my-data/_flow; yalnızca dosya sayıları) ----------
+let progressTimer = null;
+function ProgressPage() {
+  return `<div class="w-full max-w-6xl mx-auto px-margin md:px-margin-desktop py-space-xl flex flex-col gap-space-lg">
+    <div class="flex flex-col gap-1"><h1 class="text-[28px] md:text-[32px] font-bold text-on-surface tracking-tight">Üretim durumu</h1>
+      <p class="text-[17px] text-on-surface-variant">Kareler, klipler, müzik ve oyun sprite'ları. Sayfa 10 saniyede bir yenilenir; "çalışıyor" son 3 dakikada dosya değişen dönemdir.</p></div>
+    <div data-progress="1" class="flex flex-col gap-space-sm"><p class="text-on-surface-variant">Yükleniyor…</p></div></div>`;
+}
+function startProgress() {
+  clearInterval(progressTimer);
+  const el = () => view.querySelector("[data-progress]");
+  const bar = (x, label) => !x.total ? `<div class="text-on-surface-variant" style="font-size:13px">${label}: —</div>`
+    : `<div style="font-size:13px"><span class="text-on-surface-variant">${label}</span> <b>${x.done}/${x.total}</b>
+        <div style="height:8px;background:#0001;border-radius:4px;margin-top:3px"><div style="height:8px;width:${Math.min(100, Math.round(100 * x.done / x.total))}%;background:${x.done >= x.total ? "#2e8b57" : "#d9a400"};border-radius:4px"></div></div></div>`;
+  const load = async () => {
+    if (!el() || route.page !== "uretim") { clearInterval(progressTimer); return; }
+    try {
+      const rows = await (await fetch("/api/flow-status")).json();
+      el().innerHTML = rows.length ? rows.slice().reverse().map((r) => {
+        const done = r.frames.done >= r.frames.total && r.clips.done >= r.clips.total && (r.music.done >= r.music.total) && r.story;
+        const live = r.ageSec != null && r.ageSec < 180 && !done;
+        const badge = !r.story ? "hikâye yok" : done ? "tamam" : live ? "çalışıyor" : "bekliyor / yarım";
+        const color = done ? "#2e8b57" : live ? "#c7791f" : "#888";
+        return `<div style="display:grid;grid-template-columns:150px repeat(4,1fr) 120px;gap:14px;align-items:center;padding:12px 16px;border-radius:12px;background:#fff8;border:1px solid #0001">
+          <div><b>${esc(r.period)}</b><div class="text-on-surface-variant" style="font-size:12px">${esc(r.title ?? "")}</div></div>
+          ${bar(r.frames, "kare")}${bar(r.clips, "klip")}${bar(r.music, "müzik")}${bar(r.sprites, "sprite")}
+          <div style="text-align:right;color:${color};font-weight:700">${badge}${r.ageSec != null ? `<div style="font-size:11px;font-weight:400;color:#777">${r.ageSec < 120 ? r.ageSec + " sn önce" : Math.round(r.ageSec / 60) + " dk önce"}</div>` : ""}</div></div>`;
+      }).join("") : `<p class="text-on-surface-variant">Henüz üretim klasörü yok.</p>`;
+    } catch { if (el()) el().innerHTML = `<p class="text-on-surface-variant">Durum okunamadı (sunucu çalışıyor mu?).</p>`; }
+  };
+  load(); progressTimer = setInterval(load, 10000);
 }
 
 // ---------- 2: RECAP ----------

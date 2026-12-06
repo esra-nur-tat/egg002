@@ -12,6 +12,7 @@
 //   GET /api/context?period=2025H2        -> o donem icin kurulan kontekst (debug)
 //   GET /api/recap?period=2025H1          -> donem ozeti sayfasi verisi (lib/recap.mjs)
 //   GET /api/flow-index                   -> akis filmi (my-data/_flow) olan donemler
+//   GET /api/flow-status                  -> donem donem uretim durumu (kare/klip/muzik/sprite sayilari; #/uretim sayfasi)
 //   GET /api/flow?period=2026H1           -> o donemin film verisi (oynatici icin; sahne istemleri/kisisel notlar yok)
 //   POST /api/chat  {period, messages:[{role,content}]}  -> gecmis versiyonla sohbet
 //        (persona: lib/persona.mjs; kartlar `node scripts/build-persona.mjs` ile uretilir)
@@ -137,6 +138,27 @@ function apiFlowIndex(res) {
   const out = existsSync(base) ? readdirSync(base).filter((p) => PERIOD_RE.test(p) && loadStory(p)).sort().map((period) => ({ period, media: flowManifest(period).frames.length > 0 })) : [];
   return send(res, 200, out);
 }
+
+// Uretim ilerlemesi: dosya sayilari ve son degisiklik (yalnizca sayilar; icerik/istem yok)
+function apiFlowStatus(res) {
+  const base = join(DATA, "_flow");
+  const now = Date.now();
+  const out = existsSync(base) ? readdirSync(base).filter((p) => PERIOD_RE.test(p)).sort().map((period) => {
+    const dir = outDir(period), files = existsSync(dir) ? readdirSync(dir) : [];
+    const story = loadStory(period);
+    const frames = story?.kareler?.length ?? 6;
+    const mtime = files.reduce((m, f) => { try { return Math.max(m, statSync(join(dir, f)).mtimeMs); } catch { return m; } }, 0);
+    return {
+      period, story: Boolean(story), title: story?.bolum_basligi ?? null,
+      frames: { done: files.filter((f) => /^kare-\d+\.png$/.test(f)).length, total: frames },
+      clips: { done: files.filter((f) => /^klip-\d+-\d+\.mp4$/.test(f)).length, total: Math.max(frames - 1, 0) },
+      music: { done: files.some((f) => /^muzik\.(mp3|wav|ogg)$/.test(f)) ? 1 : 0, total: story?.muzik?.istem ? 1 : 0 },
+      sprites: { done: files.filter((f) => /^oyun-(\d|hedef)\.png$/.test(f)).length, total: story?.oyun ? 5 : 0 },
+      ageSec: mtime ? Math.round((now - mtime) / 1000) : null,
+    };
+  }) : [];
+  return send(res, 200, out);
+}
 function apiFlow(res, u) {
   const period = u.searchParams.get("period") ?? "";
   const story = PERIOD_RE.test(period) ? loadStory(period) : null;
@@ -246,6 +268,7 @@ createServer(async (req, res) => {
       return r ? send(res, 200, r) : send(res, 404, { error: "bu dönemin özeti henüz üretilmedi" });
     }
     if (u.pathname === "/api/flow-index") return apiFlowIndex(res);
+    if (u.pathname === "/api/flow-status") return apiFlowStatus(res);
     if (u.pathname === "/api/flow") return apiFlow(res, u);
     if (u.pathname.startsWith("/flow/")) return serveFlowMedia(req, res, u.pathname);
     if (u.pathname === "/api/chat" && req.method === "POST") return await apiChat(req, res);
