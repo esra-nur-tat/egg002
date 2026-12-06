@@ -2,6 +2,8 @@
 // Yılbaşı özel filminin hikâyesini birkaç dönemin HAM verisinden yeniden yazar (fal.ai KULLANMAZ).
 //   node scripts/flow-yilbasi.mjs 2026HNY                    # son 6 dönem (kronolojik)
 //   node scripts/flow-yilbasi.mjs 2026HNY 2024H1 2024H2 ...  # dönemleri sen seç (6 tane önerilir)
+//   --serbest : Esra'nın kararı: yerel Türkçe metinlerde aşk, kişi adı ve küfür filtresi yok (ham veriye gerçek adlar gider).
+//               fal.ai'ye giden İngilizce sahne alanlarında yine ad/yazı yok ("a friend"); telefon/adres/e-posta yazılmaz.
 // Cohere'e dönem başına aylık ham mesajlar gider (kişi adları baş harf etiketi); sonuç: my-data/_flow/<ad>/story.json
 // (eski hikâye story.eski-<zaman>.json olarak saklanır) + fal-istemleri.txt + onizleme.html. fal.ai'ye hiçbir şey gitmez.
 import { join, dirname } from "node:path";
@@ -17,11 +19,13 @@ if (!name) { console.error("Kullanım: node scripts/flow-yilbasi.mjs 2026HNY [d�
 let list = args.filter((a) => /^\d{4}H[12]$/.test(a));
 if (!list.length) list = periods().slice(0, 6).reverse();
 list.sort();
-console.log(`Dönemler: ${list.join(", ")} — ham veri Cohere'e gidecek (ad yok, baş harf etiketi). fal.ai'ye HİÇBİR ŞEY gitmeyecek.`);
+console.log(`Dönemler: ${list.join(", ")} — ham veri Cohere'e gidecek (varsayılan: ad yok, baş harf etiketi; --serbest: gerçek adlar). fal.ai'ye HİÇBİR ŞEY gitmeyecek.`);
 
 const old = join(F.outDir(name), "story.json");
 if (existsSync(old)) copyFileSync(old, join(F.outDir(name), `story.eski-${new Date().toISOString().replace(/[:.]/g, "-")}.json`));
-const story = await F.writeYearStory(list, { log: console.log });
+const serbest = args.includes("--serbest");
+if (serbest) console.log("SERBEST mod: aşk ve kişi adları serbest, filtreler kapalı (fal.ai istemlerinde yine ad yok).");
+const story = await F.writeYearStory(list, { log: console.log, serbest });
 story.period = name;
 if (story.maskelenen?.length) console.log(`⚠ Çıktıda gerçek ad izi bulundu ve maskelendi: ${story.maskelenen.join(", ")}`);
 if (story.uyarilar?.length) console.log(`⚠ Uyarılar: ${story.uyarilar.join(", ")}`);
