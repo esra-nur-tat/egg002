@@ -306,12 +306,12 @@ function YearPage() {
   const ny = flows[`${year}HNY`];
   const body = mine.length || ny
     ? `<div data-year="1" style="background:#0b1020;border-radius:14px;padding:14px"></div>
-       <p class="text-on-surface-variant" style="font-size:14px">${[...mine.map((e) => `${esc(chapter(e))}: ${flows[e.period].media ? "film hazır" : "önizleme (film henüz üretilmedi)"}`), ...(ny ? [`Yılbaşı finali: ${esc(ny.story.baslik ?? "")}`] : [])].join(" · ")}</p>`
+       ${ny ? "" : `<p class="text-on-surface-variant" style="font-size:14px">${mine.map((e) => `${esc(chapter(e))}: ${flows[e.period].media ? "film hazır" : "önizleme (film henüz üretilmedi)"}`).join(" · ")}</p>`}`
     : `<p class="text-on-surface-variant">Henüz ${esc(year)} filmi yok. Bir bölümün hikâyesini yazmak için <code>node scripts/flow-trial.mjs &lt;dönem&gt; --kaynak ham --onizleme</code> çalıştır.</p>`;
   return `<div class="w-full max-w-6xl mx-auto px-margin md:px-margin-desktop py-space-xl flex flex-col gap-space-lg">
     <div class="flex flex-col gap-1"><span style="font-size:13px;letter-spacing:.18em;color:#b3122b" class="font-bold">✦ YILBAŞI ÖZEL ✦</span>
-      <h1 class="text-[28px] md:text-[32px] font-bold text-on-surface tracking-tight">${esc(year)} Wrapped · Yedek Video</h1>
-      <p class="text-[17px] text-on-surface-variant leading-relaxed">Bu yılın bölümleri tek filmde. Tam ekran için filmin sağ üstündeki düğmeye bas.</p></div>
+      <h1 class="text-[28px] md:text-[32px] font-bold text-on-surface tracking-tight">${ny ? `${esc(year)} Wrapped` + (ny.story.baslik ? ` · ${esc(ny.story.baslik)}` : "") : `${esc(year)} Wrapped · Yedek Video`}</h1>
+      <p class="text-[17px] text-on-surface-variant leading-relaxed">${ny ? "Yılın filmi. Tam ekran için filmin sağ üstündeki düğmeye bas." : "Bu yılın bölümleri tek filmde. Tam ekran için filmin sağ üstündeki düğmeye bas."}</p></div>
     ${body}</div>`;
 }
 
@@ -343,12 +343,13 @@ function mountFilms() {
     const year = eras[0].period.slice(0, 4);
     const mine = eras.filter((e) => e.period.startsWith(year) && flows[e.period]).sort((a, b) => a.period.localeCompare(b.period));
     const words = mine.map((e) => flows[e.period].story.ekler?.donemin_kelimesi?.metin).filter(Boolean);
-    const items = mine.map((e) => flowItem(e.period));
-    if (flows[`${year}HNY`]) items.push(flowItem(`${year}HNY`)); // yılbaşı özel filmi finalde
+    // yılbaşı özel filmi (<yıl>HNY) varsa Wrapped'in kendisi odur; yoksa bölümler art arda (yedek video)
+    const ny = flows[`${year}HNY`];
+    const items = ny ? [flowItem(`${year}HNY`)] : mine.map((e) => flowItem(e.period));
     players.push(FlowPlayer.mount(y, items, {
       theme: "noel", snow: true, credits: false, muted,
-      title: { h: year, t: "YEDEK VİDEO" },
-      endCard: [...(words.length ? [[`${year}'IN KELİMELERİ`, words.join(" · ")]] : []), ["MUTLU YILLAR", `${year} yedek videosu`]],
+      title: { h: year, t: ny ? "WRAPPED" : "YEDEK VİDEO" },
+      endCard: [...(words.length ? [[`${year}'IN KELİMELERİ`, words.join(" · ")]] : []), ["MUTLU YILLAR", ny ? `${year} Wrapped` : `${year} yedek videosu`]],
     }));
   }
 }
